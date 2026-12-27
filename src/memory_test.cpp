@@ -2,6 +2,7 @@
 
 #include <unistd.h>
 
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
@@ -49,4 +50,27 @@ int main()
     check(rejects_range(ram, ram.size() - 1, 2), "range crosses end of RAM");
     check(rejects_range(ram, UINT64_MAX, 2), "address overflow");
     check(rejects_range(ram, 1, SIZE_MAX), "length overflow");
+
+    const std::array<std::uint8_t, 4> source{0, 0xff, 0x80, 1};
+    std::array<std::uint8_t, 4> result{};
+    const auto start = ram.size() - source.size();
+    ram.write(start, source);
+    ram.read(start, result);
+    check(result == source && all.back() == 1, "copy up to the last byte");
+    ram.write(ram.size(), {});
+    ram.read(ram.size(), {});
+
+    try {
+        ram.write(start + 1, source);
+        check(false, "accepted an out-of-bounds write");
+    } catch (const std::out_of_range&) {
+        ram.read(start, result);
+        check(result == source, "failed write changed RAM");
+    }
+    try {
+        ram.read(UINT64_MAX, result);
+        check(false, "accepted an out-of-bounds read");
+    } catch (const std::out_of_range&) {
+        check(result == source, "failed read changed the destination");
+    }
 }

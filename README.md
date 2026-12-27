@@ -44,6 +44,21 @@ For example, `ram.bytes(0x1000, 4)` gives the loader a four-byte view starting 4
 
 To observe the VM and memory operations directly, run `strace -e trace=ioctl,mmap,munmap,close ./build/mini-vmm create` on Ubuntu. Find `KVM_CREATE_VM` and follow the descriptor it returns. The earlier mappings belong to program startup.
 
+## Lesson 5 — Load a raw guest binary
+
+On the Linux host, run these commands from `~/mini-vmm` after building.
+
+```sh
+./build/mini-vmm load build/hello.bin
+ctest --test-dir build -V -R loader
+```
+
+1. **Build the guest.** [hello.asm](src/hello.asm) is a 16-bit x86 program written in Intel syntax for GNU `as`. It sends a greeting to COM1 and halts when executed. [CMake](CMakeLists.txt) assembles it to an object file, then uses GNU `ld` to resolve the message address and emit a flat binary. The linker and loader share `RAW_LOAD_ADDRESS` (`0x1000`).
+2. **Load the bytes.** A raw image has no header. The [loader](src/loader.cpp) checks the file size, obtains a bounds-checked view with `ram.bytes()`, and reads the file directly into that view. The [image metadata](src/loader.h) records the load address as the entry point because the first byte is our first instruction.
+3. **Verify the mapping.** [GuestMemory::write](src/memory.cpp) copies a buffer into guest RAM. `read` copies bytes back out. The [loader test](src/loader_test.cpp) places marker bytes immediately before and after the destination, loads the file, reads back the full image, and compares it with an independent file read. Both markers must remain unchanged.
+
+The `loader` test uses an anonymous memory mapping. The `loader_kvm` test repeats the check in RAM registered with a live KVM VM and skips if `/dev/kvm` is inaccessible. The `load` command stops after loading and reports the metadata. Executing the greeting requires a vCPU and a run loop in a later lesson.
+
 ## Build and run
 
 Run the following command from the project root on your Mac while the instance is running. For the first connection, follow the [EC2 guide](docs/ec2.md#3-wait-for-readiness-and-connect) to verify the SSH host key.
@@ -65,6 +80,7 @@ ctest --test-dir build --output-on-failure
 ./build/mini-vmm version
 ./build/mini-vmm info
 ./build/mini-vmm create
+./build/mini-vmm load build/hello.bin
 ```
 
 Running without arguments is equivalent to `version`. To see the system calls behind `info` on Ubuntu, run `strace -P /dev/kvm -e trace=openat,ioctl,close ./build/mini-vmm info`.

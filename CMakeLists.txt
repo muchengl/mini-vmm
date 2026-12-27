@@ -8,11 +8,25 @@ endif()
 set(CMAKE_CXX_EXTENSIONS OFF)
 add_compile_options(-Wall -Wextra -Wpedantic)
 
-add_library(kvm STATIC src/kvm.cpp src/io.cpp src/memory.cpp src/vm.cpp)
+# The linker resolves the guest's message address using the same base as the loader.
+set(RAW_LOAD_ADDRESS 0x1000)
+add_custom_command(
+    OUTPUT hello.bin
+    BYPRODUCTS hello.o
+    COMMAND as --32 -o hello.o ${CMAKE_CURRENT_SOURCE_DIR}/src/hello.asm
+    COMMAND ${CMAKE_LINKER} -m elf_i386 --oformat binary -Ttext ${RAW_LOAD_ADDRESS} -o hello.bin hello.o
+    DEPENDS src/hello.asm
+    VERBATIM
+)
+add_custom_target(hello DEPENDS hello.bin)
+
+add_library(kvm STATIC src/kvm.cpp src/io.cpp src/memory.cpp src/vm.cpp src/loader.cpp)
 target_include_directories(kvm PUBLIC include)
 target_compile_features(kvm PUBLIC cxx_std_20)
 
 add_executable(mini-vmm src/main.cpp)
+add_dependencies(mini-vmm hello)
+target_compile_definitions(mini-vmm PRIVATE RAW_LOAD_ADDRESS=${RAW_LOAD_ADDRESS})
 target_link_libraries(mini-vmm PRIVATE kvm)
 
 include(CTest)
@@ -24,4 +38,12 @@ if(BUILD_TESTING)
     add_executable(memory_test src/memory_test.cpp)
     target_link_libraries(memory_test PRIVATE kvm)
     add_test(NAME memory COMMAND memory_test)
+
+    add_executable(loader_test src/loader_test.cpp)
+    add_dependencies(loader_test hello)
+    target_compile_definitions(loader_test PRIVATE RAW_LOAD_ADDRESS=${RAW_LOAD_ADDRESS})
+    target_link_libraries(loader_test PRIVATE kvm)
+    add_test(NAME loader COMMAND loader_test hello.bin)
+    add_test(NAME loader_kvm COMMAND loader_test hello.bin --kvm)
+    set_tests_properties(loader_kvm PROPERTIES SKIP_RETURN_CODE 77)
 endif()

@@ -39,6 +39,7 @@ fi
 # Send only the build inputs. The ustar format omits macOS extended attributes.
 COPYFILE_DISABLE=1 tar --format=ustar -cf - \
     CMakeLists.txt include/kvm.hpp src/io.h src/io.cpp src/io_test.cpp \
+    src/hello.asm src/loader.h src/loader.cpp src/loader_test.cpp \
     src/kvm.cpp src/main.cpp src/memory.h src/memory.cpp src/memory_test.cpp \
     src/vm.h src/vm.cpp scripts/build.sh |
     ssh -o IdentitiesOnly=yes -o "HostKeyAlias=$instance_id.$region.ec2" \

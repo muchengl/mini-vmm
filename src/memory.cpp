@@ -4,6 +4,7 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <cstring>
 #include <stdexcept>
 #include <system_error>
 
@@ -37,13 +38,34 @@ std::size_t GuestMemory::size() const
     return ram_.size();
 }
 
-std::span<std::uint8_t> GuestMemory::bytes(std::uint64_t guest_address, std::size_t length)
+void GuestMemory::check_range(std::uint64_t guest_address, std::size_t length) const
 {
     // Subtract after checking the start so a large address cannot wrap around.
     if (guest_address > size() || length > size() - guest_address) {
         throw std::out_of_range("Guest physical address range exceeds RAM");
     }
+}
+
+std::span<std::uint8_t> GuestMemory::bytes(std::uint64_t guest_address, std::size_t length)
+{
+    check_range(guest_address, length);
     return ram_.subspan(guest_address, length);
+}
+
+void GuestMemory::read(std::uint64_t guest_address, std::span<std::uint8_t> destination) const
+{
+    check_range(guest_address, destination.size());
+    if (!destination.empty()) {
+        std::memmove(destination.data(), ram_.data() + guest_address, destination.size());
+    }
+}
+
+void GuestMemory::write(std::uint64_t guest_address, std::span<const std::uint8_t> source)
+{
+    auto destination = bytes(guest_address, source.size());
+    if (!source.empty()) {
+        std::memmove(destination.data(), source.data(), source.size());
+    }
 }
 
 } // namespace kvm
