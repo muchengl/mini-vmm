@@ -11,6 +11,12 @@ enum class IoCommand {
     GetVcpuMmapSize,
     CreateVm,
     SetUserMemoryRegion,
+    SetTssAddr,
+    CreateVcpu,
+    GetSregs,
+    SetSregs,
+    SetRegs,
+    Run,
 };
 
 // Host I/O. Open and control report failures with std::system_error.

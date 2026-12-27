@@ -29,7 +29,7 @@ All three queries use the system descriptor. They do not create a VM. See the [L
 - **Host I/O.** `kvm::System` uses `io_open_device`, `io_control`, and `io_close` to talk to Linux. It still owns the descriptor and chooses which KVM requests to issue.
 - **Guest I/O.** When a vCPU returns from `KVM_RUN` with `KVM_EXIT_IO`, the VMM can pass the shared mapping, its full size, and an output stream to `io_handle_exit`. A byte write to COM1 port `0x3f8` goes to that stream. A read from `0x3fd` reports an empty transmitter. Resume the vCPU after `IO_HANDLED` so KVM can complete the instruction.
 
-The guest handler is ready for a future run loop. Keyboard input and full UART emulation come later. The [I/O test](src/io_test.cpp) exercises the handler with simulated exits.
+The Lesson 6 run loop calls the guest handler. Keyboard input and full UART emulation come later. The [I/O test](src/io_test.cpp) exercises the handler with simulated exits.
 
 ## Lesson 4 — Create a VM and register guest RAM
 
@@ -57,7 +57,25 @@ ctest --test-dir build -V -R loader
 2. **Load the bytes.** A raw image has no header. The [loader](src/loader.cpp) checks the file size, obtains a bounds-checked view with `ram.bytes()`, and reads the file directly into that view. The [image metadata](src/loader.h) records the load address as the entry point because the first byte is our first instruction.
 3. **Verify the mapping.** [GuestMemory::write](src/memory.cpp) copies a buffer into guest RAM. `read` copies bytes back out. The [loader test](src/loader_test.cpp) places marker bytes immediately before and after the destination, loads the file, reads back the full image, and compares it with an independent file read. Both markers must remain unchanged.
 
-The `loader` test uses an anonymous memory mapping. The `loader_kvm` test repeats the check in RAM registered with a live KVM VM and skips if `/dev/kvm` is inaccessible. The `load` command stops after loading and reports the metadata. Executing the greeting requires a vCPU and a run loop in a later lesson.
+The `loader` test uses an anonymous memory mapping. The `loader_kvm` test repeats the check in RAM registered with a live KVM VM and skips if `/dev/kvm` is inaccessible. The `load` command stops after loading and reports the metadata.
+
+## Lesson 6 — Execute the guest on one vCPU
+
+From `~/mini-vmm` on the Linux host, run the guest and its live KVM test.
+
+```sh
+./build/mini-vmm run build/hello.bin
+ctest --test-dir build -V -R vcpu_kvm
+```
+
+The guest prints `Hello from Mini VMM!` over COM1. The host prints `Guest halted` after it sees `KVM_EXIT_HLT`.
+
+1. **Create CPU 0.** Follow the `run` command in [main.cpp](src/main.cpp) into [Vcpu](src/vcpu.cpp). The constructor sends `KVM_CREATE_VCPU` to the VM descriptor and maps the returned vCPU descriptor. This shared mapping carries exit details and I/O bytes. Guest RAM still holds the program.
+2. **Set the entry point once.** On the fresh x86 vCPU, `setup_real_mode` sets the code segment base and selector to zero and points the instruction pointer at the loader's entry point, `0x1000`.
+3. **Enter the guest once.** [Vcpu::run_once](src/vcpu.h) issues one blocking `KVM_RUN` on the main thread. It returns a pointer to the exit data, valid until the next run, or `nullptr` if interrupted. One call can execute many instructions.
+4. **Decide when to resume.** `run_until_halt` retries interruptions, passes port I/O to [io_handle_exit](src/io.cpp), and reenters KVM to finish each transfer. It treats a halt as completion for this guest and reports unexpected exits as errors.
+
+Trace the calls with `strace -e trace=ioctl ./build/mini-vmm run build/hello.bin`. For this guest, expect 22 serial writes including carriage return and newline, then one halt. The [live test](src/vcpu_test.cpp) handles the first byte separately, resumes through the loop and compares the complete output. CTest skips it when `/dev/kvm` is inaccessible and limits it to 10 seconds.
 
 ## Build and run
 
@@ -81,15 +99,16 @@ ctest --test-dir build --output-on-failure
 ./build/mini-vmm info
 ./build/mini-vmm create
 ./build/mini-vmm load build/hello.bin
+./build/mini-vmm run build/hello.bin
 ```
 
 Running without arguments is equivalent to `version`. To see the system calls behind `info` on Ubuntu, run `strace -P /dev/kvm -e trace=openat,ioctl,close ./build/mini-vmm info`.
 
 ## Guest boot plan
 
-The next milestone is to execute guest instructions. The longer-term goal is a Linux development environment where you can build and run programs inside the VM.
+The next milestone is to boot Linux directly. The longer-term goal is a Linux development environment where you can build and run programs inside the VM.
 
-1. Run a small x86 program in guest RAM and handle serial output.
+1. Run a small x86 program in guest RAM and handle serial output (Lesson 6).
 2. Load a Linux 6.6 kernel and a BusyBox initramfs directly into guest RAM. Connect both directions of the virtual serial console so you can run `ls`, `cd`, and `pwd`.
 3. Add a writable root filesystem with Bash, GCC, development headers, and Make. Include the SQLite source so the guest can compile the SQLite CLI, create a database, and run a query offline.
 4. Add a virtual block device for persistent storage and test that the database survives a restart. Add virtual networking as a separate milestone.

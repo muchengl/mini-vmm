@@ -50,6 +50,18 @@ static IoRequest request_for(IoCommand command)
         return KVM_REQUEST(KVM_CREATE_VM);
     case IoCommand::SetUserMemoryRegion:
         return KVM_REQUEST(KVM_SET_USER_MEMORY_REGION);
+    case IoCommand::SetTssAddr:
+        return KVM_REQUEST(KVM_SET_TSS_ADDR);
+    case IoCommand::CreateVcpu:
+        return KVM_REQUEST(KVM_CREATE_VCPU);
+    case IoCommand::GetSregs:
+        return KVM_REQUEST(KVM_GET_SREGS);
+    case IoCommand::SetSregs:
+        return KVM_REQUEST(KVM_SET_SREGS);
+    case IoCommand::SetRegs:
+        return KVM_REQUEST(KVM_SET_REGS);
+    case IoCommand::Run:
+        return KVM_REQUEST(KVM_RUN);
     }
 #undef KVM_REQUEST
     throw std::invalid_argument("Unknown KVM command");

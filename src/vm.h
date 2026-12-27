@@ -20,6 +20,7 @@ public:
     GuestMemory& add_ram(std::size_t size);
 
 private:
+    friend class Vcpu;
     int fd_;
     std::unique_ptr<GuestMemory> ram_;
 };

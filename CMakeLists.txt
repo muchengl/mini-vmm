@@ -20,7 +20,7 @@ add_custom_command(
 )
 add_custom_target(hello DEPENDS hello.bin)
 
-add_library(kvm STATIC src/kvm.cpp src/io.cpp src/memory.cpp src/vm.cpp src/loader.cpp)
+add_library(kvm STATIC src/kvm.cpp src/io.cpp src/memory.cpp src/vm.cpp src/loader.cpp src/vcpu.cpp)
 target_include_directories(kvm PUBLIC include)
 target_compile_features(kvm PUBLIC cxx_std_20)
 
@@ -46,4 +46,11 @@ if(BUILD_TESTING)
     add_test(NAME loader COMMAND loader_test hello.bin)
     add_test(NAME loader_kvm COMMAND loader_test hello.bin --kvm)
     set_tests_properties(loader_kvm PROPERTIES SKIP_RETURN_CODE 77)
+
+    add_executable(vcpu_test src/vcpu_test.cpp)
+    add_dependencies(vcpu_test hello)
+    target_compile_definitions(vcpu_test PRIVATE RAW_LOAD_ADDRESS=${RAW_LOAD_ADDRESS})
+    target_link_libraries(vcpu_test PRIVATE kvm)
+    add_test(NAME vcpu_kvm COMMAND vcpu_test hello.bin)
+    set_tests_properties(vcpu_kvm PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 10)
 endif()
