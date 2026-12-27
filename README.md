@@ -33,7 +33,7 @@ The Lesson 6 run loop calls the guest handler. Keyboard input and full UART emul
 
 ## Lesson 4 — Create a VM and register guest RAM
 
-Run `./build/mini-vmm create` on the Linux host. Start reading at `create_vm` in [src/main.cpp](src/main.cpp). The command creates a temporary VM, registers one 128 MiB region, prints its guest address range, and releases it. There is no vCPU or guest code yet.
+Run `./build/mini-vmm create` on the Linux host. Follow the VM constructor and `register_ram` in [src/main.cpp](src/main.cpp). The command creates a temporary VM, registers one 128 MiB region, prints its guest address range, and releases it. There is no vCPU or guest code yet.
 
 1. **Create the machine.** [vm.h](src/vm.h) declares `Vm`. Its [constructor](src/vm.cpp) sends `KVM_CREATE_VM` to the system descriptor. KVM returns a separate descriptor for the empty VM.
 2. **Map the bytes.** `Vm::add_ram` creates a [GuestMemory](src/memory.h). Its [constructor](src/memory.cpp) calls `mmap` to obtain a zero-filled, writable region in the host process. The size must be a positive multiple of the host page size.
@@ -46,10 +46,9 @@ To observe the VM and memory operations directly, run `strace -e trace=ioctl,mma
 
 ## Lesson 5 — Load a raw guest binary
 
-On the Linux host, run these commands from `~/mini-vmm` after building.
+To verify loading without executing the guest, run the loader tests from `~/mini-vmm` on the Linux host.
 
 ```sh
-./build/mini-vmm load build/hello.bin
 ctest --test-dir build -V -R loader
 ```
 
@@ -57,11 +56,11 @@ ctest --test-dir build -V -R loader
 2. **Load the bytes.** A raw image has no header. The [loader](src/loader.cpp) checks the file size, obtains a bounds-checked view with `ram.bytes()`, and reads the file directly into that view. The [image metadata](src/loader.h) records the load address as the entry point because the first byte is our first instruction.
 3. **Verify the mapping.** [GuestMemory::write](src/memory.cpp) copies a buffer into guest RAM. `read` copies bytes back out. The [loader test](src/loader_test.cpp) places marker bytes immediately before and after the destination, loads the file, reads back the full image, and compares it with an independent file read. Both markers must remain unchanged.
 
-The `loader` test uses an anonymous memory mapping. The `loader_kvm` test repeats the check in RAM registered with a live KVM VM and skips if `/dev/kvm` is inaccessible. The `load` command stops after loading and reports the metadata.
+The `loader` test uses an anonymous memory mapping. The `loader_kvm` test repeats the check in RAM registered with a live KVM VM and skips if `/dev/kvm` is inaccessible. The standalone `load` command is available on the `lesson/05-loader` branch.
 
 ## Lesson 6 — Execute the guest on one vCPU
 
-From `~/mini-vmm` on the Linux host, run the guest and its live KVM test.
+The `run` command loads the image into guest RAM and starts the vCPU at the image's entry point. From `~/mini-vmm` on the Linux host, run the guest and its live KVM test.
 
 ```sh
 ./build/mini-vmm run build/hello.bin
@@ -98,7 +97,6 @@ ctest --test-dir build --output-on-failure
 ./build/mini-vmm version
 ./build/mini-vmm info
 ./build/mini-vmm create
-./build/mini-vmm load build/hello.bin
 ./build/mini-vmm run build/hello.bin
 ```
 
