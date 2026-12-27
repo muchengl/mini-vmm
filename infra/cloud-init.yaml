@@ -1,0 +1,24 @@
+#cloud-config
+ssh_pwauth: false
+disable_root: true
+package_update: true
+packages:
+  - build-essential
+  - cmake
+  - ninja-build
+  - git
+  - gdb
+  - cpu-checker
+  - linux-libc-dev
+  - cpio
+  - bc
+  - bison
+  - flex
+  - libssl-dev
+  - libelf-dev
+  - libncurses-dev
+  - dwarves
+runcmd:
+  - [groupadd, -f, kvm]
+  - [usermod, -aG, kvm, ubuntu]
+  - [modprobe, kvm_intel]
