@@ -18,8 +18,6 @@ public:
     [[nodiscard]] std::size_t vcpu_mmap_size() const;
 
 private:
-    int query(unsigned long request, const char* name, unsigned long argument = 0) const;
-
     int fd_;
 };
 

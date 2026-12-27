@@ -8,9 +8,16 @@ endif()
 set(CMAKE_CXX_EXTENSIONS OFF)
 add_compile_options(-Wall -Wextra -Wpedantic)
 
-add_library(kvm STATIC src/kvm.cpp)
+add_library(kvm STATIC src/kvm.cpp src/io.cpp)
 target_include_directories(kvm PUBLIC include)
 target_compile_features(kvm PUBLIC cxx_std_20)
 
 add_executable(mini-vmm src/main.cpp)
 target_link_libraries(mini-vmm PRIVATE kvm)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(io_test src/io_test.cpp)
+    target_link_libraries(io_test PRIVATE kvm)
+    add_test(NAME io COMMAND io_test)
+endif()

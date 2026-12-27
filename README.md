@@ -22,6 +22,15 @@ Start with [src/main.cpp](src/main.cpp), then read [include/kvm.hpp](include/kvm
 
 All three queries use the system descriptor. They do not create a VM. Later, `KVM_CREATE_VM` will give us a VM descriptor. We will use that descriptor for `KVM_CREATE_VCPU`. See the [Linux KVM API](https://docs.kernel.org/virt/kvm/api.html) for the descriptor type each request accepts.
 
+## Lesson 3 — Host and guest I/O
+
+[src/io.h](src/io.h) declares two sets of free functions. [src/io.cpp](src/io.cpp) implements both in the existing KVM target.
+
+- **Host I/O.** `kvm::System` uses `io_open_device`, `io_control`, and `io_close` to talk to Linux. It still owns the descriptor and chooses which KVM requests to issue.
+- **Guest I/O.** When a vCPU returns from `KVM_RUN` with `KVM_EXIT_IO`, the VMM can pass the shared mapping, its full size, and an output stream to `io_handle_exit`. A byte write to COM1 port `0x3f8` goes to that stream. A read from `0x3fd` reports an empty transmitter. Resume the vCPU after `IO_HANDLED` so KVM can complete the instruction.
+
+The CLI still only queries the host. The guest handler is ready for a future run loop. Keyboard input and full UART emulation come later. Run `ctest --test-dir build --output-on-failure` on the Linux host after building to exercise the handler with [simulated exits](src/io_test.cpp).
+
 ## Build and run
 
 Run the following command from the project root on your Mac while the instance is running. For the first connection, follow the [EC2 guide](docs/ec2.md#3-wait-for-readiness-and-connect) to verify the SSH host key.

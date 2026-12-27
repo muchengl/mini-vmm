@@ -38,7 +38,8 @@ fi
 
 # Send only the build inputs. The ustar format omits macOS extended attributes.
 COPYFILE_DISABLE=1 tar --format=ustar -cf - \
-    CMakeLists.txt include/kvm.hpp src/kvm.cpp src/main.cpp scripts/build.sh |
+    CMakeLists.txt include/kvm.hpp src/io.h src/io.cpp src/io_test.cpp \
+    src/kvm.cpp src/main.cpp scripts/build.sh |
     ssh -o IdentitiesOnly=yes -o "HostKeyAlias=$instance_id.$region.ec2" \
         -o StrictHostKeyChecking=yes -o ConnectTimeout=10 \
         -i "$key" "ubuntu@$ip" "$remote"
