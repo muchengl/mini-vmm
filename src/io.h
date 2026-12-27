@@ -5,11 +5,19 @@
 
 struct kvm_run;
 
+enum class IoCommand {
+    GetApiVersion,
+    CheckExtension,
+    GetVcpuMmapSize,
+    CreateVm,
+    SetUserMemoryRegion,
+};
+
 // Host I/O. Open and control report failures with std::system_error.
 // The caller owns the returned descriptor and closes it exactly once.
 int io_open_device(const char* path);
 void io_close(int fd) noexcept;
-int io_control(int fd, unsigned long request, const char* name, unsigned long argument = 0);
+int io_control(int fd, IoCommand command, unsigned long argument = 0);
 
 // Guest port I/O. Support byte writes to COM1 and reads of its line status.
 // The caller owns the mapping and output stream.
