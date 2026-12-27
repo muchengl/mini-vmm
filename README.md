@@ -8,7 +8,21 @@ Edit the source locally. Build, debug, and run it on an x86-64 Linux host with r
 
 ## Lesson 1 — Query the KVM API version
 
-[src/main.cpp](src/main.cpp) opens `/dev/kvm`, queries the running kernel with `KVM_GET_API_VERSION`, and compares the result with `KVM_API_VERSION` from the Linux headers. Creating a VM, mapping memory, and configuring a vCPU come in later lessons.
+The first program opened `/dev/kvm`, queried the running kernel with `KVM_GET_API_VERSION`, and compared the result with `KVM_API_VERSION` from the Linux headers. You can review the original implementation with `git show 0f1eda5c6:src/main.cpp`.
+
+## Lesson 2 — Put KVM queries behind a C++ interface
+
+Start with [src/main.cpp](src/main.cpp), then read [include/kvm.hpp](include/kvm.hpp) and [src/kvm.cpp](src/kvm.cpp). The executable links against `libkvm.a`. Its `kvm::System` object owns one host file descriptor. The constructor opens it, and the destructor closes it even when a query throws an exception. Copying is disabled so two objects cannot accidentally close the same descriptor.
+
+| Library method | Linux request | What it tells us |
+| --- | --- | --- |
+| `checked_api_version()` | `KVM_GET_API_VERSION` | Whether the running kernel matches the API version in our headers |
+| `supports_user_memory()` | `KVM_CHECK_EXTENSION` with `KVM_CAP_USER_MEMORY` | Whether our process can supply guest RAM |
+| `vcpu_mmap_size()` | `KVM_GET_VCPU_MMAP_SIZE` | How many bytes to map for communication with KVM per vCPU |
+
+All three queries use the system descriptor. They do not create a VM. Later, `KVM_CREATE_VM` will give us a VM descriptor. We will use that descriptor for `KVM_CREATE_VCPU`. See the [Linux KVM API](https://docs.kernel.org/virt/kvm/api.html) for the descriptor type each request accepts.
+
+## Build and run
 
 Run the following command from the project root on your Mac while the instance is running. For the first connection, follow the [EC2 guide](docs/ec2.md#3-wait-for-readiness-and-connect) to verify the SSH host key.
 
@@ -18,15 +32,29 @@ Run the following command from the project root on your Mac while the instance i
 
 The script reads the instance ID from Terraform state, checks the AWS account and current public IP with EC2, then uploads the files and builds in Debug mode over SSH. A successful run ends with `KVM API version: 12`. Omit `--run` to upload and build only. The script never starts or stops the instance.
 
-Edit the source on your Mac. Each upload replaces only `CMakeLists.txt`, `src/main.cpp`, and `scripts/build.sh` under `~/mini-vmm/` on Ubuntu. The remote `build/` directory stays in place for incremental builds. When adding source files, update both [CMakeLists.txt](CMakeLists.txt) and the [upload list](scripts/remote-build.sh).
+Edit the source on your Mac. Each upload replaces only the files in the [upload list](scripts/remote-build.sh) under `~/mini-vmm/` on Ubuntu. The remote `build/` and `images/` directories stay in place. When adding source files, update both [CMakeLists.txt](CMakeLists.txt) and the upload list.
 
 To rebuild and run directly on Ubuntu, use the remote copy.
 
 ```sh
 cd ~/mini-vmm
 ./scripts/build.sh
-./build/mini-vmm
+./build/mini-vmm version
+./build/mini-vmm info
 ```
+
+Running without arguments is equivalent to `version`. To see the system calls behind `info` on Ubuntu, run `strace -P /dev/kvm -e trace=openat,ioctl,close ./build/mini-vmm info`.
+
+## Guest boot plan
+
+The next milestone is to execute guest instructions. The longer-term goal is a Linux development environment where you can build and run programs inside the VM.
+
+1. Run a small x86 program in guest RAM and handle serial output.
+2. Load a Linux 6.6 kernel and a BusyBox initramfs directly into guest RAM. Connect both directions of the virtual serial console so you can run `ls`, `cd`, and `pwd`.
+3. Add a writable root filesystem with Bash, GCC, development headers, and Make. Include the SQLite source so the guest can compile the SQLite CLI, create a database, and run a query offline.
+4. Add a virtual block device for persistent storage and test that the database survives a restart. Add virtual networking as a separate milestone.
+
+Direct boot lets the VMM choose the kernel and initial filesystem. Linux can later mount a disk as its root filesystem. The [Ubuntu 24.04 Minimal amd64 cloud image](https://cloud-images.ubuntu.com/minimal/releases/noble/release/) is an optional QCOW2 disk, separate from the bootable kernel. The lab convention is to keep it under `~/mini-vmm/images/ubuntu-24.04-minimal-amd64/` with its source URL and signed checksums.
 
 ## Lab operations
 
