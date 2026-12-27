@@ -7,7 +7,7 @@ struct kvm_run;
 
 // Host I/O. Open and control report failures with std::system_error.
 // The caller owns the returned descriptor and closes it exactly once.
-[[nodiscard]] int io_open_device(const char* path);
+int io_open_device(const char* path);
 void io_close(int fd) noexcept;
 int io_control(int fd, unsigned long request, const char* name, unsigned long argument = 0);
 
@@ -22,4 +22,4 @@ enum io_result {
 
 // Pass the full vCPU mapping size, including the I/O payload after kvm_run.
 // Resume the vCPU only after the device has handled the request.
-[[nodiscard]] io_result io_handle_exit(kvm_run* run, size_t mapping_size, FILE* serial_out);
+io_result io_handle_exit(kvm_run* run, size_t mapping_size, FILE* serial_out);

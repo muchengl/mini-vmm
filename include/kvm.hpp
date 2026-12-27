@@ -13,9 +13,9 @@ public:
     System(const System&) = delete;
     System& operator=(const System&) = delete;
 
-    [[nodiscard]] int checked_api_version() const;
-    [[nodiscard]] bool supports_user_memory() const;
-    [[nodiscard]] std::size_t vcpu_mmap_size() const;
+    int checked_api_version() const;
+    bool supports_user_memory() const;
+    std::size_t vcpu_mmap_size() const;
 
 private:
     int fd_;
