@@ -18,6 +18,7 @@ public:
     std::size_t vcpu_mmap_size() const;
 
 private:
+    friend class Vm;
     int fd_;
 };
 

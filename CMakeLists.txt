@@ -8,7 +8,7 @@ endif()
 set(CMAKE_CXX_EXTENSIONS OFF)
 add_compile_options(-Wall -Wextra -Wpedantic)
 
-add_library(kvm STATIC src/kvm.cpp src/io.cpp)
+add_library(kvm STATIC src/kvm.cpp src/io.cpp src/memory.cpp src/vm.cpp)
 target_include_directories(kvm PUBLIC include)
 target_compile_features(kvm PUBLIC cxx_std_20)
 
@@ -20,4 +20,8 @@ if(BUILD_TESTING)
     add_executable(io_test src/io_test.cpp)
     target_link_libraries(io_test PRIVATE kvm)
     add_test(NAME io COMMAND io_test)
+
+    add_executable(memory_test src/memory_test.cpp)
+    target_link_libraries(memory_test PRIVATE kvm)
+    add_test(NAME memory COMMAND memory_test)
 endif()

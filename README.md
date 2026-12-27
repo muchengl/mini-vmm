@@ -20,7 +20,7 @@ Start with [src/main.cpp](src/main.cpp), then read [include/kvm.hpp](include/kvm
 | `supports_user_memory()` | `KVM_CHECK_EXTENSION` with `KVM_CAP_USER_MEMORY` | Whether our process can supply guest RAM |
 | `vcpu_mmap_size()` | `KVM_GET_VCPU_MMAP_SIZE` | How many bytes to map for communication with KVM per vCPU |
 
-All three queries use the system descriptor. They do not create a VM. Later, `KVM_CREATE_VM` will give us a VM descriptor. We will use that descriptor for `KVM_CREATE_VCPU`. See the [Linux KVM API](https://docs.kernel.org/virt/kvm/api.html) for the descriptor type each request accepts.
+All three queries use the system descriptor. They do not create a VM. See the [Linux KVM API](https://docs.kernel.org/virt/kvm/api.html) for the descriptor type each request accepts.
 
 ## Lesson 3 — Host and guest I/O
 
@@ -29,7 +29,20 @@ All three queries use the system descriptor. They do not create a VM. Later, `KV
 - **Host I/O.** `kvm::System` uses `io_open_device`, `io_control`, and `io_close` to talk to Linux. It still owns the descriptor and chooses which KVM requests to issue.
 - **Guest I/O.** When a vCPU returns from `KVM_RUN` with `KVM_EXIT_IO`, the VMM can pass the shared mapping, its full size, and an output stream to `io_handle_exit`. A byte write to COM1 port `0x3f8` goes to that stream. A read from `0x3fd` reports an empty transmitter. Resume the vCPU after `IO_HANDLED` so KVM can complete the instruction.
 
-The CLI still only queries the host. The guest handler is ready for a future run loop. Keyboard input and full UART emulation come later. Run `ctest --test-dir build --output-on-failure` on the Linux host after building to exercise the handler with [simulated exits](src/io_test.cpp).
+The guest handler is ready for a future run loop. Keyboard input and full UART emulation come later. The [I/O test](src/io_test.cpp) exercises the handler with simulated exits.
+
+## Lesson 4 — Create a VM and register guest RAM
+
+Run `./build/mini-vmm create` on the Linux host. Start reading at `create_vm` in [src/main.cpp](src/main.cpp). The command creates a temporary VM, registers one 128 MiB region, prints its guest address range, and releases it. There is no vCPU or guest code yet.
+
+1. **Create the machine.** [vm.h](src/vm.h) declares `Vm`. Its [constructor](src/vm.cpp) sends `KVM_CREATE_VM` to the system descriptor. KVM returns a separate descriptor for the empty VM.
+2. **Map the bytes.** `Vm::add_ram` creates a [GuestMemory](src/memory.h). Its [constructor](src/memory.cpp) calls `mmap` to obtain a zero-filled, writable region in the host process. The size must be a positive multiple of the host page size.
+3. **Connect the two.** `Vm::add_ram` sends `KVM_SET_USER_MEMORY_REGION` to the VM descriptor. Slot 0 maps guest physical addresses `0x00000000` through `0x07ffffff` to the host mapping. Registration gives KVM the address and length of the existing bytes.
+4. **Release the resources.** The VM owns the registered memory. On normal exit, the VM destructor closes the VM descriptor before `GuestMemory` calls `munmap`. If registration fails, the temporary memory owner releases the mapping automatically.
+
+For example, `ram.bytes(0x1000, 4)` gives the loader a four-byte view starting 4,096 bytes into the mapping. Writes through that view change the bytes a future vCPU will see at physical addresses `0x1000` through `0x1003`. The [memory test](src/memory_test.cpp) checks that views share the same bytes and out-of-range requests fail.
+
+To observe the VM and memory operations directly, run `strace -e trace=ioctl,mmap,munmap,close ./build/mini-vmm create` on Ubuntu. Find `KVM_CREATE_VM` and follow the descriptor it returns. The earlier mappings belong to program startup.
 
 ## Build and run
 
@@ -48,8 +61,10 @@ To rebuild and run directly on Ubuntu, use the remote copy.
 ```sh
 cd ~/mini-vmm
 ./scripts/build.sh
+ctest --test-dir build --output-on-failure
 ./build/mini-vmm version
 ./build/mini-vmm info
+./build/mini-vmm create
 ```
 
 Running without arguments is equivalent to `version`. To see the system calls behind `info` on Ubuntu, run `strace -P /dev/kvm -e trace=openat,ioctl,close ./build/mini-vmm info`.
