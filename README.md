@@ -2,6 +2,8 @@
 
 Mini VMM is a hands-on project for building an x86-64 virtual machine monitor in C++20 with Linux KVM. The first operating system milestone is to boot Linux 6.6 directly and reach a BusyBox shell over a virtual serial port.
 
+**Resume here** — [Lesson 7 checkpoint and Lesson 8 plan](docs/roadmap.md). The serial echo guest works on KVM. Next, load a Linux 6.6 `bzImage` into guest RAM and verify its contents.
+
 ## Development environment
 
 Edit the source locally. Build, debug, and run it on an x86-64 Linux host with read and write access to `/dev/kvm`. The optional [EC2 lab](infra/README.md) provides an Ubuntu 24.04 host with a C++20 compiler, CMake, Ninja, and nested virtualization. The examples below assume a Mac development machine and a remote Linux host.
@@ -131,13 +133,7 @@ Running without arguments is equivalent to `version`. To see the system calls be
 
 ## Guest boot plan
 
-The next milestone is to boot Linux directly. The longer-term goal is a Linux development environment where you can build and run programs inside the VM.
-
-1. Run a small x86 program in guest RAM and handle serial output (Lesson 6).
-2. Exchange lines of text with a guest through COM1 (Lesson 7).
-3. Load a Linux 6.6 kernel and a BusyBox initramfs directly into guest RAM. Extend the UART for the Linux serial driver so you can run `ls`, `cd`, and `pwd`.
-4. Add a writable root filesystem with Bash, GCC, development headers, and Make. Include the SQLite source so the guest can compile the SQLite CLI, create a database, and run a query offline.
-5. Add a virtual block device for persistent storage and test that the database survives a restart. Add virtual networking as a separate milestone.
+The [roadmap](docs/roadmap.md) covers direct Linux boot, an interactive BusyBox shell, Bash scripts, persistent storage and compiling SQLite inside the guest. Each lesson has a check you can run before moving on.
 
 Direct boot lets the VMM choose the kernel and initial filesystem. Linux can later mount a disk as its root filesystem. The [Ubuntu 24.04 Minimal amd64 cloud image](https://cloud-images.ubuntu.com/minimal/releases/noble/release/) is an optional QCOW2 disk, separate from the bootable kernel. The lab convention is to keep it under `~/mini-vmm/images/ubuntu-24.04-minimal-amd64/` with its source URL and signed checksums.
 
