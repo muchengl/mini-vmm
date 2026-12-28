@@ -1,6 +1,7 @@
 #include "io.h"
 #include "kvm.hpp"
 #include "loader.h"
+#include "serial.h"
 #include "vcpu.h"
 #include "vm.h"
 
@@ -36,15 +37,16 @@ int main(int argc, char* argv[])
         if (!output) {
             throw std::runtime_error("Cannot capture guest output");
         }
+        SerialConsole serial(-1, output.get());
         auto* run = cpu.run_once();
         if (!run || run->exit_reason != KVM_EXIT_IO || run->io.direction != KVM_EXIT_IO_OUT ||
             run->io.port != 0x3f8 || run->io.size != 1 || run->io.count != 1) {
             throw std::runtime_error("Expected one byte to COM1 on the first exit");
         }
-        if (io_handle_exit(run, cpu.mapping_size(), output.get()) != IO_HANDLED) {
+        if (io_handle_exit(run, cpu.mapping_size(), serial) != IO_HANDLED) {
             throw std::runtime_error("Could not handle the first byte");
         }
-        kvm::run_until_halt(cpu, output.get());
+        kvm::run_until_halt(cpu, serial);
 
         constexpr std::string_view expected = "Hello from Mini VMM!\r\n";
         rewind(output.get());

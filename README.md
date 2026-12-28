@@ -29,7 +29,7 @@ All three queries use the system descriptor. They do not create a VM. See the [L
 - **Host I/O.** `kvm::System` uses `io_open_device`, `io_control`, and `io_close` to talk to Linux. It still owns the descriptor and chooses which KVM requests to issue.
 - **Guest I/O.** When a vCPU returns from `KVM_RUN` with `KVM_EXIT_IO`, the VMM can pass the shared mapping, its full size, and an output stream to `io_handle_exit`. A byte write to COM1 port `0x3f8` goes to that stream. A read from `0x3fd` reports an empty transmitter. Resume the vCPU after `IO_HANDLED` so KVM can complete the instruction.
 
-The Lesson 6 run loop calls the guest handler. Keyboard input and full UART emulation come later. The [I/O test](src/io_test.cpp) exercises the handler with simulated exits.
+The Lesson 6 run loop calls the guest handler. Lesson 7 adds keyboard input. The [I/O test](src/io_test.cpp) exercises the handler with simulated exits.
 
 ## Lesson 4 — Create a VM and register guest RAM
 
@@ -76,6 +76,32 @@ The guest prints `Hello from Mini VMM!` over COM1. The host prints `Guest halted
 
 Trace the calls with `strace -e trace=ioctl ./build/mini-vmm run build/hello.bin`. For this guest, expect 22 serial writes including carriage return and newline, then one halt. The [live test](src/vcpu_test.cpp) handles the first byte separately, resumes through the loop and compares the complete output. CTest skips it when `/dev/kvm` is inaccessible and limits it to 10 seconds.
 
+## Lesson 7 — Talk to a guest through COM1
+
+In an interactive SSH terminal, run `./build/mini-vmm run build/echo.bin` from `~/mini-vmm`. Wait for the prompt, type a line and press Enter. Type `exit` on its own line to halt.
+
+```text
+Welcome to Mini VMM!
+> hello
+You typed: hello
+> Lesson 7
+You typed: Lesson 7
+> exit
+Guest halted
+```
+
+The host terminal displays your keystrokes and handles Backspace before Enter. The guest prints the prompt and each `You typed` reply. The VMM prints `Guest halted` after the guest executes `hlt`.
+
+Follow one byte from the keyboard through [serial.cpp](src/serial.cpp), [io.cpp](src/io.cpp) and [echo.asm](src/echo.asm).
+
+| Guest operation | What happens on the host |
+| --- | --- |
+| Read line status at `0x3fd` | The console waits up to 10 ms for input and buffers one byte. Bit 0 changes the status from `0x60` to `0x61` when a byte is ready. Rechecking status preserves that byte. |
+| Read data at `0x3f8` | The I/O handler puts the buffered byte in the shared KVM mapping. On reentry KVM completes the guest's `in` instruction and the byte appears in `AL`. |
+| Write data at `0x3f8` | The handler sends the guest's `out` byte to standard output and flushes it so the prompt appears immediately. |
+
+This is a polling console. It implements the data and line status registers and leaves UART interrupts for a later lesson. The guest keeps the first 80 printable ASCII characters of each line. Ctrl-D on an empty terminal line or the end of a pipe sends a single Ctrl-D byte to the guest, which halts. Use `ctest --test-dir build -V -R echo_kvm` to check the conversation with scripted input on live KVM.
+
 ## Build and run
 
 Run the following command from the project root on your Mac while the instance is running. For the first connection, follow the [EC2 guide](docs/ec2.md#3-wait-for-readiness-and-connect) to verify the SSH host key.
@@ -98,6 +124,7 @@ ctest --test-dir build --output-on-failure
 ./build/mini-vmm info
 ./build/mini-vmm create
 ./build/mini-vmm run build/hello.bin
+./build/mini-vmm run build/echo.bin
 ```
 
 Running without arguments is equivalent to `version`. To see the system calls behind `info` on Ubuntu, run `strace -P /dev/kvm -e trace=openat,ioctl,close ./build/mini-vmm info`.
@@ -107,9 +134,10 @@ Running without arguments is equivalent to `version`. To see the system calls be
 The next milestone is to boot Linux directly. The longer-term goal is a Linux development environment where you can build and run programs inside the VM.
 
 1. Run a small x86 program in guest RAM and handle serial output (Lesson 6).
-2. Load a Linux 6.6 kernel and a BusyBox initramfs directly into guest RAM. Connect both directions of the virtual serial console so you can run `ls`, `cd`, and `pwd`.
-3. Add a writable root filesystem with Bash, GCC, development headers, and Make. Include the SQLite source so the guest can compile the SQLite CLI, create a database, and run a query offline.
-4. Add a virtual block device for persistent storage and test that the database survives a restart. Add virtual networking as a separate milestone.
+2. Exchange lines of text with a guest through COM1 (Lesson 7).
+3. Load a Linux 6.6 kernel and a BusyBox initramfs directly into guest RAM. Extend the UART for the Linux serial driver so you can run `ls`, `cd`, and `pwd`.
+4. Add a writable root filesystem with Bash, GCC, development headers, and Make. Include the SQLite source so the guest can compile the SQLite CLI, create a database, and run a query offline.
+5. Add a virtual block device for persistent storage and test that the database survives a restart. Add virtual networking as a separate milestone.
 
 Direct boot lets the VMM choose the kernel and initial filesystem. Linux can later mount a disk as its root filesystem. The [Ubuntu 24.04 Minimal amd64 cloud image](https://cloud-images.ubuntu.com/minimal/releases/noble/release/) is an optional QCOW2 disk, separate from the bootable kernel. The lab convention is to keep it under `~/mini-vmm/images/ubuntu-24.04-minimal-amd64/` with its source URL and signed checksums.
 

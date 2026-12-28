@@ -1,4 +1,5 @@
 #include "io.h"
+#include "serial.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -77,7 +78,7 @@ int io_control(int fd, IoCommand command, unsigned long argument)
     return result;
 }
 
-io_result io_handle_exit(kvm_run* run, size_t mapping_size, FILE* serial_out)
+io_result io_handle_exit(kvm_run* run, size_t mapping_size, SerialConsole& serial)
 {
     constexpr unsigned int COM1 = 0x3f8;
     if (!run || mapping_size < sizeof(*run) || run->exit_reason != KVM_EXIT_IO) {
@@ -102,16 +103,18 @@ io_result io_handle_exit(kvm_run* run, size_t mapping_size, FILE* serial_out)
 
     auto* data = reinterpret_cast<unsigned char*>(run) + io.data_offset;
     if (io.direction == KVM_EXIT_IO_OUT && io.port == COM1 + UART_TX) {
-        if (!serial_out || fwrite(data, 1, io.count, serial_out) != io.count ||
-            fflush(serial_out) != 0) {
-            return IO_OUTPUT_ERROR;
-        }
-        return IO_HANDLED;
+        return serial.write(data, io.count) ? IO_HANDLED : IO_OUTPUT_ERROR;
     }
 
     if (io.direction == KVM_EXIT_IO_IN && io.port == COM1 + UART_LSR) {
-        // Output is synchronous, so the transmitter is always ready.
-        memset(data, UART_LSR_THRE | UART_LSR_TEMT, io.count);
+        memset(data, serial.line_status(), io.count);
+        return IO_HANDLED;
+    }
+
+    if (io.direction == KVM_EXIT_IO_IN && io.port == COM1 + UART_RX) {
+        for (unsigned int i = 0; i < io.count; ++i) {
+            data[i] = serial.read_byte();
+        }
         return IO_HANDLED;
     }
 

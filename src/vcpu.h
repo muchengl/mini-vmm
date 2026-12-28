@@ -2,9 +2,9 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 
 struct kvm_run;
+class SerialConsole;
 
 namespace kvm {
 
@@ -32,6 +32,6 @@ private:
     kvm_run* run_;
 };
 
-void run_until_halt(Vcpu& cpu, std::FILE* serial_out);
+void run_until_halt(Vcpu& cpu, SerialConsole& serial);
 
 } // namespace kvm

@@ -1,7 +1,10 @@
 #include "kvm.hpp"
 #include "loader.h"
+#include "serial.h"
 #include "vcpu.h"
 #include "vm.h"
+
+#include <unistd.h>
 
 #include <exception>
 #include <iostream>
@@ -69,7 +72,8 @@ int main(int argc, char* argv[])
 
         kvm::Vcpu cpu(system, vm);
         cpu.setup_real_mode(image.entry_point);
-        kvm::run_until_halt(cpu, stdout);
+        SerialConsole serial(STDIN_FILENO, stdout);
+        kvm::run_until_halt(cpu, serial);
         std::cout << "Guest halted\n";
     } catch (const std::exception& error) {
         std::cerr << "mini-vmm: " << error.what() << '\n';

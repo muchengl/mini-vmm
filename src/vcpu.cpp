@@ -73,9 +73,9 @@ kvm_run* Vcpu::run_once()
     return run_;
 }
 
-static void handle_io(kvm_run* run, std::size_t mapping_size, std::FILE* serial_out)
+static void handle_io(kvm_run* run, std::size_t mapping_size, SerialConsole& serial)
 {
-    switch (io_handle_exit(run, mapping_size, serial_out)) {
+    switch (io_handle_exit(run, mapping_size, serial)) {
     case IO_HANDLED:
         return;
     case IO_UNSUPPORTED:
@@ -87,7 +87,7 @@ static void handle_io(kvm_run* run, std::size_t mapping_size, std::FILE* serial_
     }
 }
 
-void run_until_halt(Vcpu& cpu, std::FILE* serial_out)
+void run_until_halt(Vcpu& cpu, SerialConsole& serial)
 {
     for (;;) {
         auto* run = cpu.run_once();
@@ -97,7 +97,7 @@ void run_until_halt(Vcpu& cpu, std::FILE* serial_out)
 
         switch (run->exit_reason) {
         case KVM_EXIT_IO:
-            handle_io(run, cpu.mapping_size(), serial_out);
+            handle_io(run, cpu.mapping_size(), serial);
             continue; // KVM completes the I/O instruction on the next entry.
         case KVM_EXIT_HLT:
             return;

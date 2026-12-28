@@ -10,22 +10,26 @@ add_compile_options(-Wall -Wextra -Wpedantic)
 
 # The linker resolves the guest's message address using the same base as the loader.
 set(RAW_LOAD_ADDRESS 0x1000)
-add_custom_command(
-    OUTPUT hello.bin
-    BYPRODUCTS hello.o
-    COMMAND as --32 -o hello.o ${CMAKE_CURRENT_SOURCE_DIR}/src/hello.asm
-    COMMAND ${CMAKE_LINKER} -m elf_i386 --oformat binary -Ttext ${RAW_LOAD_ADDRESS} -o hello.bin hello.o
-    DEPENDS src/hello.asm
-    VERBATIM
-)
-add_custom_target(hello DEPENDS hello.bin)
+foreach(guest IN ITEMS hello echo)
+    add_custom_command(
+        OUTPUT ${guest}.bin
+        BYPRODUCTS ${guest}.o
+        COMMAND as --32 -o ${guest}.o ${CMAKE_CURRENT_SOURCE_DIR}/src/${guest}.asm
+        COMMAND ${CMAKE_LINKER} -m elf_i386 --oformat binary -Ttext ${RAW_LOAD_ADDRESS}
+                -o ${guest}.bin ${guest}.o
+        DEPENDS src/${guest}.asm
+        VERBATIM
+    )
+    add_custom_target(${guest} DEPENDS ${guest}.bin)
+endforeach()
 
-add_library(kvm STATIC src/kvm.cpp src/io.cpp src/memory.cpp src/vm.cpp src/loader.cpp src/vcpu.cpp)
+add_library(kvm STATIC src/kvm.cpp src/io.cpp src/serial.cpp src/memory.cpp
+                       src/vm.cpp src/loader.cpp src/vcpu.cpp)
 target_include_directories(kvm PUBLIC include)
 target_compile_features(kvm PUBLIC cxx_std_20)
 
 add_executable(mini-vmm src/main.cpp)
-add_dependencies(mini-vmm hello)
+add_dependencies(mini-vmm hello echo)
 target_compile_definitions(mini-vmm PRIVATE RAW_LOAD_ADDRESS=${RAW_LOAD_ADDRESS})
 target_link_libraries(mini-vmm PRIVATE kvm)
 
@@ -34,6 +38,7 @@ if(BUILD_TESTING)
     add_executable(io_test src/io_test.cpp)
     target_link_libraries(io_test PRIVATE kvm)
     add_test(NAME io COMMAND io_test)
+    set_tests_properties(io PROPERTIES TIMEOUT 5)
 
     add_executable(memory_test src/memory_test.cpp)
     target_link_libraries(memory_test PRIVATE kvm)
@@ -52,5 +57,7 @@ if(BUILD_TESTING)
     target_compile_definitions(vcpu_test PRIVATE RAW_LOAD_ADDRESS=${RAW_LOAD_ADDRESS})
     target_link_libraries(vcpu_test PRIVATE kvm)
     add_test(NAME vcpu_kvm COMMAND vcpu_test hello.bin)
-    set_tests_properties(vcpu_kvm PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 10)
+    add_test(NAME echo_kvm COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/scripts/echo-test.sh
+             $<TARGET_FILE:mini-vmm> echo.bin)
+    set_tests_properties(vcpu_kvm echo_kvm PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 10)
 endif()
