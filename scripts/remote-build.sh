@@ -36,11 +36,12 @@ if [[ ${1:-} == --run ]]; then
     remote+=' && exec ./build/mini-vmm'
 fi
 
-# Send only the build inputs. The ustar format omits macOS extended attributes.
+# Send the build inputs and kernel inspection script. Leave images on the host.
 COPYFILE_DISABLE=1 tar --format=ustar -cf - \
-    CMakeLists.txt include/kvm.hpp src/io.h src/io.cpp src/io_test.cpp \
+    CMakeLists.txt scripts/linux-image.py include/kvm.hpp src/io.h src/io.cpp src/io_test.cpp \
     src/hello.asm src/echo.asm src/serial.h src/serial.cpp scripts/echo-test.sh \
     src/loader.h src/loader.cpp src/loader_test.cpp \
+    src/linux_loader.cpp src/linux_boot.cpp src/linux_loader_test.cpp \
     src/kvm.cpp src/main.cpp src/memory.h src/memory.cpp src/memory_test.cpp \
     src/vm.h src/vm.cpp src/vcpu.h src/vcpu.cpp src/vcpu_test.cpp scripts/build.sh |
     ssh -o IdentitiesOnly=yes -o "HostKeyAlias=$instance_id.$region.ec2" \

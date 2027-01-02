@@ -24,7 +24,7 @@ foreach(guest IN ITEMS hello echo)
 endforeach()
 
 add_library(kvm STATIC src/kvm.cpp src/io.cpp src/serial.cpp src/memory.cpp
-                       src/vm.cpp src/loader.cpp src/vcpu.cpp)
+                       src/vm.cpp src/loader.cpp src/linux_loader.cpp src/linux_boot.cpp src/vcpu.cpp)
 target_include_directories(kvm PUBLIC include)
 target_compile_features(kvm PUBLIC cxx_std_20)
 
@@ -51,6 +51,14 @@ if(BUILD_TESTING)
     add_test(NAME loader COMMAND loader_test hello.bin)
     add_test(NAME loader_kvm COMMAND loader_test hello.bin --kvm)
     set_tests_properties(loader_kvm PROPERTIES SKIP_RETURN_CODE 77)
+
+    add_executable(linux_loader_test src/linux_loader_test.cpp)
+    target_link_libraries(linux_loader_test PRIVATE kvm)
+    add_test(NAME linux_loader COMMAND linux_loader_test)
+    set(TEST_KERNEL "${CMAKE_CURRENT_SOURCE_DIR}/images/openwrt-24.10.2-x86-64/bzImage")
+    add_test(NAME linux_image COMMAND linux_loader_test "${TEST_KERNEL}")
+    add_test(NAME linux_image_kvm COMMAND linux_loader_test "${TEST_KERNEL}" --kvm)
+    set_tests_properties(linux_image linux_image_kvm PROPERTIES SKIP_RETURN_CODE 77)
 
     add_executable(vcpu_test src/vcpu_test.cpp)
     add_dependencies(vcpu_test hello)
