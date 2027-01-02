@@ -1,10 +1,10 @@
 # Mini VMM roadmap
 
-**Resume at Lesson 9 — Configure the vCPU.** On `lesson/08-linux-loader`, [Lesson 8](../README.md#lesson-8--prepare-guest-memory-for-linux) prepares the kernel and its boot data in guest RAM. Next, discuss protected mode and the register state Linux expects on entry. The pinned image needs `EIP = 0x01000000` and `ESI = 0x7000`.
+**Resume at [Lesson 9 — Configure the vCPU for Linux](lesson-09-vcpu.md).** The last verified checkpoint is [Lesson 8](lesson-08-linux-loader.md) on `lesson/08-linux-loader`. Guest memory is ready. The Linux vCPU setup is planned.
 
 ## Restart from Lesson 7
 
-One vCPU on the main thread runs 16-bit guests at `0x1000` in 128 MiB of registered RAM. [hello.asm](../src/hello.asm) prints a greeting. [echo.asm](../src/echo.asm) reads lines over COM1 and handles `exit`. The console polls for input. The guest has no kernel, filesystem or shell yet.
+In [Lesson 7](lesson-07-serial.md), one vCPU on the main thread runs 16-bit guests at `0x1000` in 128 MiB of registered RAM. [hello.asm](../src/hello.asm) prints a greeting. [echo.asm](../src/echo.asm) reads lines over COM1 and handles `exit`. The console polls for input. The guest has no kernel, filesystem or shell yet.
 
 At the checkpoint, all six CTest tests passed on a clean x86-64 Linux build, including the three live KVM tests. An interactive SSH session also verified typing, Backspace and `exit`.
 
@@ -25,9 +25,9 @@ On the original Lesson 7 branch, look for six passes with no skips and the greet
 
 **Verified on the x86-64 EC2 host.** All five tests without KVM and all four live KVM tests passed. Linux 6.6.93 uses x86 boot protocol 2.15. The loader prepares memory and stops before creating a vCPU.
 
-1. **Load the kernel.** [Steps 8.1–8.4](../README.md#81-fetch-the-kernel) fetch and inspect the image, check the layout, and copy 5,735,424 bytes from file offset `0x4000` to guest address `0x01000000`.
-2. **Prepare boot data.** [Step 8.5](../README.md#85-tell-linux-where-to-find-its-boot-parameters) puts the setup header and E820 map in `boot_params` at `0x7000`. The relocated entry address goes in `code32_start`. The command line at `0x20000` selects `console=ttyS0`. The loader leaves 16 MiB free for a future initramfs.
-3. **Verify memory.** [Step 8.6](../README.md#86-verify-the-prepared-memory) checks the kernel bytes and their boundaries, reads back the boot data and verifies the addresses and sizes. Run `ctest --test-dir build -V -R linux` after fetching the image on the lab host.
+1. **Load the kernel.** [Steps 8.1–8.4](lesson-08-linux-loader.md#81-fetch-the-kernel) fetch and inspect the image, check the layout, and copy 5,735,424 bytes from file offset `0x4000` to guest address `0x01000000`.
+2. **Prepare boot data.** [Step 8.5](lesson-08-linux-loader.md#85-tell-linux-where-to-find-its-boot-parameters) puts the setup header and E820 map in `boot_params` at `0x7000`. The relocated entry address goes in `code32_start`. The command line at `0x20000` selects `console=ttyS0`. The loader leaves 16 MiB free for a future initramfs.
+3. **Verify memory.** [Step 8.6](lesson-08-linux-loader.md#86-verify-the-prepared-memory) checks the kernel bytes and their boundaries, reads back the boot data and verifies the addresses and sizes. Run `ctest --test-dir build -V -R linux` after fetching the image on the lab host.
 
 ## From a loaded kernel to a shell
 
@@ -35,7 +35,7 @@ The proposed route uses the 32-bit protected-mode entry point of an x86-64 kerne
 
 | Lesson | Work | Check before moving on |
 | --- | --- | --- |
-| 9 — CPU setup | Configure CPUID, a flat GDT, protected mode and the required registers. Use the entry point and boot page address returned in `LinuxBootInfo` for EIP and ESI. | Check register state against the boot protocol and trace the first kernel entry or exit. |
+| [9 — CPU setup](lesson-09-vcpu.md) | Configure CPUID, a flat GDT, protected mode and the initial registers. | Read back the CPU state and trace the first kernel entry or exit. |
 | 10 — Kernel console | Configure interrupts and timers, support the UART registers Linux uses, and handle idle CPU halts. | Capture the Linux version and boot log over COM1. A missing root filesystem can still stop this boot. |
 | 11 — BusyBox shell | Build an [initramfs](https://docs.kernel.org/6.6/filesystems/ramfs-rootfs-initramfs.html) with BusyBox and an executable `/init`. Connect the shell to the serial console. | Inside the guest, run `uname -r`, `ls`, `cd /tmp` and `pwd`. Confirm Linux 6.6 and a working interactive shell. |
 
